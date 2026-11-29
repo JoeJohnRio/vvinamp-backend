@@ -100,6 +100,7 @@ type ComplexityRoot struct {
 
 	ArtistScreenData struct {
 		ArtistProfile func(childComplexity int) int
+		IsFollowed    func(childComplexity int) int
 		TopReleases   func(childComplexity int) int
 		TopSongs      func(childComplexity int) int
 	}
@@ -154,6 +155,7 @@ type ComplexityRoot struct {
 		DeletePlaylist            func(childComplexity int, id string) int
 		DeletePlaylistCoverImage  func(childComplexity int, playlistID string) int
 		EditPlaylist              func(childComplexity int, input model.EditPlaylistInput) int
+		FollowArtist              func(childComplexity int, artistID string) int
 		PlayContext               func(childComplexity int, context model.PlaybackContextInput, offsetTrackID string) int
 		PlayYoutube               func(childComplexity int, youtubeURL string) int
 		RefreshToken              func(childComplexity int, refreshToken string) int
@@ -164,6 +166,7 @@ type ComplexityRoot struct {
 		SkipToPrevious            func(childComplexity int) int
 		StartDownload             func(childComplexity int, input model.DownloadInput) int
 		Test                      func(childComplexity int) int
+		UnfollowArtist            func(childComplexity int, artistID string) int
 		UnsavePlaylist            func(childComplexity int, input model.UnsavePlaylistInput) int
 		UpdatePlaylist            func(childComplexity int, id string, input model.UpdatePlaylistInput) int
 		UploadPlaylistCover       func(childComplexity int, playlistID string, file graphql.Upload) int
@@ -268,6 +271,7 @@ type ComplexityRoot struct {
 		GetArtistScreenData    func(childComplexity int, artistID string) int
 		GetCurrentUserDetail   func(childComplexity int) int
 		GetDownloadTask        func(childComplexity int, id string) int
+		GetFollowedArtists     func(childComplexity int) int
 		GetMyPlaylistFeed      func(childComplexity int, first *int, after *string, last *int, before *string, sortOrder *model.PlaylistSortOrder) int
 		GetMyPlaylists         func(childComplexity int, first *int, after *string, last *int, before *string) int
 		GetPlaylist            func(childComplexity int, id string) int
@@ -454,6 +458,8 @@ type ListeningHistoryResolver interface {
 }
 type MutationResolver interface {
 	Test(ctx context.Context) (*bool, error)
+	FollowArtist(ctx context.Context, artistID string) (bool, error)
+	UnfollowArtist(ctx context.Context, artistID string) (bool, error)
 	RefreshToken(ctx context.Context, refreshToken string) (*model.LoginPayload, error)
 	Register(ctx context.Context, input model.RegisterInput) (*model.RegisterPayload, error)
 	PlayContext(ctx context.Context, context model.PlaybackContextInput, offsetTrackID string) (*model.PlaybackState, error)
@@ -487,6 +493,7 @@ type QueryResolver interface {
 	Test(ctx context.Context) (*bool, error)
 	GetArtistHeader(ctx context.Context, id string) (*model.ArtistHeader, error)
 	GetArtistScreenData(ctx context.Context, artistID string) (*model.ArtistScreenData, error)
+	GetFollowedArtists(ctx context.Context) ([]*model.Artist, error)
 	Login(ctx context.Context, email string, password string) (*model.LoginPayload, error)
 	Logout(ctx context.Context) (bool, error)
 	ListRecentHistory(ctx context.Context, limit int) ([]*model.ListeningHistory, error)
@@ -762,6 +769,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.ArtistScreenData.ArtistProfile(childComplexity), true
+
+	case "ArtistScreenData.isFollowed":
+		if e.complexity.ArtistScreenData.IsFollowed == nil {
+			break
+		}
+
+		return e.complexity.ArtistScreenData.IsFollowed(childComplexity), true
 
 	case "ArtistScreenData.topReleases":
 		if e.complexity.ArtistScreenData.TopReleases == nil {
@@ -1050,6 +1064,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.complexity.Mutation.EditPlaylist(childComplexity, args["input"].(model.EditPlaylistInput)), true
 
+	case "Mutation.followArtist":
+		if e.complexity.Mutation.FollowArtist == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_followArtist_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.FollowArtist(childComplexity, args["artistId"].(string)), true
+
 	case "Mutation.playContext":
 		if e.complexity.Mutation.PlayContext == nil {
 			break
@@ -1154,6 +1180,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Mutation.Test(childComplexity), true
+
+	case "Mutation.unfollowArtist":
+		if e.complexity.Mutation.UnfollowArtist == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unfollowArtist_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.UnfollowArtist(childComplexity, args["artistId"].(string)), true
 
 	case "Mutation.unsavePlaylist":
 		if e.complexity.Mutation.UnsavePlaylist == nil {
@@ -1644,6 +1682,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Query.GetDownloadTask(childComplexity, args["id"].(string)), true
+
+	case "Query.getFollowedArtists":
+		if e.complexity.Query.GetFollowedArtists == nil {
+			break
+		}
+
+		return e.complexity.Query.GetFollowedArtists(childComplexity), true
 
 	case "Query.getMyPlaylistFeed":
 		if e.complexity.Query.GetMyPlaylistFeed == nil {
@@ -2643,6 +2688,8 @@ extend type Query {
   artistProfile: Artist
   topSongs: TopSongsResult
   topReleases: TopReleasesResult
+  # Whether the signed-in user follows this artist.
+  isFollowed: Boolean!
 }
 
 type TopSongsResult {
@@ -2659,6 +2706,14 @@ type TopReleasesResult {
 
 extend type Query {
   getArtistScreenData(artistId: ID!): ArtistScreenData!
+  # The artists the signed-in user follows, most recently followed first.
+  getFollowedArtists: [Artist!]!
+}
+
+extend type Mutation {
+  # Both return true once the user follows (or no longer follows) the artist; doing either twice is fine.
+  followArtist(artistId: ID!): Boolean!
+  unfollowArtist(artistId: ID!): Boolean!
 }`, BuiltIn: false},
 	{Name: "../schema/auth.graphqls", Input: `input Login {
   username: String!
@@ -3425,6 +3480,34 @@ func (ec *executionContext) field_Mutation_editPlaylist_argsInput(
 	return zeroVal, nil
 }
 
+func (ec *executionContext) field_Mutation_followArtist_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := ec.field_Mutation_followArtist_argsArtistID(ctx, rawArgs)
+	if err != nil {
+		return nil, err
+	}
+	args["artistId"] = arg0
+	return args, nil
+}
+func (ec *executionContext) field_Mutation_followArtist_argsArtistID(
+	ctx context.Context,
+	rawArgs map[string]any,
+) (string, error) {
+	if _, ok := rawArgs["artistId"]; !ok {
+		var zeroVal string
+		return zeroVal, nil
+	}
+
+	ctx = graphql.WithPathContext(ctx, graphql.NewPathWithField("artistId"))
+	if tmp, ok := rawArgs["artistId"]; ok {
+		return ec.unmarshalNID2string(ctx, tmp)
+	}
+
+	var zeroVal string
+	return zeroVal, nil
+}
+
 func (ec *executionContext) field_Mutation_playContext_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -3641,6 +3724,34 @@ func (ec *executionContext) field_Mutation_startDownload_argsInput(
 	}
 
 	var zeroVal model.DownloadInput
+	return zeroVal, nil
+}
+
+func (ec *executionContext) field_Mutation_unfollowArtist_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := ec.field_Mutation_unfollowArtist_argsArtistID(ctx, rawArgs)
+	if err != nil {
+		return nil, err
+	}
+	args["artistId"] = arg0
+	return args, nil
+}
+func (ec *executionContext) field_Mutation_unfollowArtist_argsArtistID(
+	ctx context.Context,
+	rawArgs map[string]any,
+) (string, error) {
+	if _, ok := rawArgs["artistId"]; !ok {
+		var zeroVal string
+		return zeroVal, nil
+	}
+
+	ctx = graphql.WithPathContext(ctx, graphql.NewPathWithField("artistId"))
+	if tmp, ok := rawArgs["artistId"]; ok {
+		return ec.unmarshalNID2string(ctx, tmp)
+	}
+
+	var zeroVal string
 	return zeroVal, nil
 }
 
@@ -6775,6 +6886,50 @@ func (ec *executionContext) fieldContext_ArtistScreenData_topReleases(_ context.
 	return fc, nil
 }
 
+func (ec *executionContext) _ArtistScreenData_isFollowed(ctx context.Context, field graphql.CollectedField, obj *model.ArtistScreenData) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_ArtistScreenData_isFollowed(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.IsFollowed, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_ArtistScreenData_isFollowed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ArtistScreenData",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _AuthSession_accessToken(ctx context.Context, field graphql.CollectedField, obj *model.AuthSession) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_AuthSession_accessToken(ctx, field)
 	if err != nil {
@@ -7983,6 +8138,116 @@ func (ec *executionContext) fieldContext_Mutation_test(_ context.Context, field 
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_followArtist(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_followArtist(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().FollowArtist(rctx, fc.Args["artistId"].(string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_followArtist(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_followArtist_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unfollowArtist(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_unfollowArtist(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().UnfollowArtist(rctx, fc.Args["artistId"].(string))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_unfollowArtist(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unfollowArtist_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -12141,6 +12406,8 @@ func (ec *executionContext) fieldContext_Query_getArtistScreenData(ctx context.C
 				return ec.fieldContext_ArtistScreenData_topSongs(ctx, field)
 			case "topReleases":
 				return ec.fieldContext_ArtistScreenData_topReleases(ctx, field)
+			case "isFollowed":
+				return ec.fieldContext_ArtistScreenData_isFollowed(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type ArtistScreenData", field.Name)
 		},
@@ -12155,6 +12422,68 @@ func (ec *executionContext) fieldContext_Query_getArtistScreenData(ctx context.C
 	if fc.Args, err = ec.field_Query_getArtistScreenData_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_getFollowedArtists(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Query_getFollowedArtists(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Query().GetFollowedArtists(rctx)
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.([]*model.Artist)
+	fc.Result = res
+	return ec.marshalNArtist2ᚕᚖvvinampᚋgraphqlᚋmodelᚐArtistᚄ(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Query_getFollowedArtists(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Artist_id(ctx, field)
+			case "name":
+				return ec.fieldContext_Artist_name(ctx, field)
+			case "bio":
+				return ec.fieldContext_Artist_bio(ctx, field)
+			case "profileImage":
+				return ec.fieldContext_Artist_profileImage(ctx, field)
+			case "verified":
+				return ec.fieldContext_Artist_verified(ctx, field)
+			case "monthlyListeners":
+				return ec.fieldContext_Artist_monthlyListeners(ctx, field)
+			case "albums":
+				return ec.fieldContext_Artist_albums(ctx, field)
+			case "tracks":
+				return ec.fieldContext_Artist_tracks(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Artist", field.Name)
+		},
 	}
 	return fc, nil
 }
@@ -21054,6 +21383,11 @@ func (ec *executionContext) _ArtistScreenData(ctx context.Context, sel ast.Selec
 			out.Values[i] = ec._ArtistScreenData_topSongs(ctx, field, obj)
 		case "topReleases":
 			out.Values[i] = ec._ArtistScreenData_topReleases(ctx, field, obj)
+		case "isFollowed":
+			out.Values[i] = ec._ArtistScreenData_isFollowed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -21472,6 +21806,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_test(ctx, field)
 			})
+		case "followArtist":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_followArtist(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unfollowArtist":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unfollowArtist(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "refreshToken":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_refreshToken(ctx, field)
@@ -22487,6 +22835,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_getArtistScreenData(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "getFollowedArtists":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_getFollowedArtists(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -24493,6 +24863,50 @@ func (ec *executionContext) marshalNAlbum2ᚖvvinampᚋgraphqlᚋmodelᚐAlbum(c
 
 func (ec *executionContext) marshalNArtist2vvinampᚋgraphqlᚋmodelᚐArtist(ctx context.Context, sel ast.SelectionSet, v model.Artist) graphql.Marshaler {
 	return ec._Artist(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNArtist2ᚕᚖvvinampᚋgraphqlᚋmodelᚐArtistᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Artist) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	var wg sync.WaitGroup
+	isLen1 := len(v) == 1
+	if !isLen1 {
+		wg.Add(len(v))
+	}
+	for i := range v {
+		i := i
+		fc := &graphql.FieldContext{
+			Index:  &i,
+			Result: &v[i],
+		}
+		ctx := graphql.WithFieldContext(ctx, fc)
+		f := func(i int) {
+			defer func() {
+				if r := recover(); r != nil {
+					ec.Error(ctx, ec.Recover(ctx, r))
+					ret = nil
+				}
+			}()
+			if !isLen1 {
+				defer wg.Done()
+			}
+			ret[i] = ec.marshalNArtist2ᚖvvinampᚋgraphqlᚋmodelᚐArtist(ctx, sel, v[i])
+		}
+		if isLen1 {
+			f(i)
+		} else {
+			go f(i)
+		}
+
+	}
+	wg.Wait()
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNArtist2ᚖvvinampᚋgraphqlᚋmodelᚐArtist(ctx context.Context, sel ast.SelectionSet, v *model.Artist) graphql.Marshaler {

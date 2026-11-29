@@ -1,6 +1,7 @@
 package resolvers
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"vvinamp/graphql/model"
+	"vvinamp/internal/pkg/session"
 	youtubeService "vvinamp/internal/services/youtube"
 	dbModel "vvinamp/model"
 	"vvinamp/package/search"
@@ -234,4 +236,16 @@ func toGraphQLPlaybackInfo(r *streaming.PlaybackInfoResult) *model.PlaybackInfo 
 		info.Mp3Fallback = &r.Mp3Fallback
 	}
 	return info
+}
+
+// setFollowing follows or unfollows an artist for the signed-in user.
+func (r *mutationResolver) setFollowing(ctx context.Context, artistID string, follow bool) (bool, error) {
+	userID, err := session.NewGraphQLSessionHelper().RequireSessionForResolver(ctx)
+	if err != nil {
+		return false, fmt.Errorf("unauthorized: %v", err)
+	}
+	if err := r.Resolver.ArtistService.SetFollowing(ctx, userID, artistID, follow); err != nil {
+		return false, err
+	}
+	return true, nil
 }

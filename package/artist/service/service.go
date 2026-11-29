@@ -17,6 +17,9 @@ type ArtistService interface {
 	GetArtistHeaderByID(ctx context.Context, artistID string, userID *string) (*dbModel.Artist, bool, error)
 	GetArtistScreenData(ctx context.Context, artistID string, userID *string) (*dbModel.Artist, []*dto.TrackWithDetails, []*dbModel.Album, error)
 	GetArtistByID(ctx context.Context, artistID string) (*dbModel.Artist, error)
+	IsFollowing(ctx context.Context, userID *string, artistID string) bool
+	SetFollowing(ctx context.Context, userID, artistID string, follow bool) error
+	GetFollowedArtists(ctx context.Context, userID string) ([]*dbModel.Artist, error)
 }
 
 type artistService struct {
@@ -64,4 +67,28 @@ func (s *artistService) GetArtistScreenData(ctx context.Context, artistID string
 	}
 
 	return artist, topSongs, topReleases, nil
+}
+
+// IsFollowing is false for a signed-out user, or when the check fails.
+func (s *artistService) IsFollowing(ctx context.Context, userID *string, artistID string) bool {
+	if userID == nil {
+		return false
+	}
+	following, err := s.repo.IsUserFollowingArtist(ctx, *userID, artistID)
+	return err == nil && following
+}
+
+// SetFollowing follows or unfollows an artist. Doing either twice is fine; an unknown artist is an error.
+func (s *artistService) SetFollowing(ctx context.Context, userID, artistID string, follow bool) error {
+	if _, err := s.repo.GetArtistByID(ctx, artistID, nil); err != nil {
+		return err
+	}
+	if follow {
+		return s.repo.FollowArtist(ctx, userID, artistID)
+	}
+	return s.repo.UnfollowArtist(ctx, userID, artistID)
+}
+
+func (s *artistService) GetFollowedArtists(ctx context.Context, userID string) ([]*dbModel.Artist, error) {
+	return s.repo.GetFollowedArtists(ctx, userID)
 }

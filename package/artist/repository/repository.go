@@ -15,6 +15,9 @@ import (
 type ArtistRepository interface {
 	GetArtistByID(ctx context.Context, id string, userID *string) (*dbModel.Artist, error)
 	IsUserFollowingArtist(ctx context.Context, userID, artistID string) (bool, error)
+	FollowArtist(ctx context.Context, userID, artistID string) error
+	UnfollowArtist(ctx context.Context, userID, artistID string) error
+	GetFollowedArtists(ctx context.Context, userID string) ([]*dbModel.Artist, error)
 	GetTopSongsByArtist(ctx context.Context, artistID string, userID *string) ([]*dto.TrackWithDetails, error)
 	GetTopReleasesByArtist(ctx context.Context, artistID string, userID *string) ([]*dbModel.Album, error)
 }
@@ -84,6 +87,31 @@ func (r *sqlRepository) IsUserFollowingArtist(ctx context.Context, userID, artis
 	}
 
 	return count > 0, nil
+}
+
+// FollowArtist does nothing when the user already follows the artist.
+func (r *sqlRepository) FollowArtist(ctx context.Context, userID, artistID string) error {
+	return r.DB(ctx).Exec(
+		"INSERT INTO user_follow (user_id, artist_id) VALUES (?, ?) ON CONFLICT DO NOTHING", userID, artistID,
+	).Error
+}
+
+// UnfollowArtist does nothing when the user doesn't follow the artist.
+func (r *sqlRepository) UnfollowArtist(ctx context.Context, userID, artistID string) error {
+	return r.DB(ctx).Exec("DELETE FROM user_follow WHERE user_id = ? AND artist_id = ?", userID, artistID).Error
+}
+
+// GetFollowedArtists returns the artists the user follows, most recently followed first.
+func (r *sqlRepository) GetFollowedArtists(ctx context.Context, userID string) ([]*dbModel.Artist, error) {
+	var artists []*dbModel.Artist
+	err := r.DB(ctx).
+		Table("artists").
+		Joins("JOIN user_follow ON user_follow.artist_id = artists.id").
+		Where("user_follow.user_id = ?", userID).
+		Order("user_follow.followed_at DESC").
+		Select("artists.*").
+		Find(&artists).Error
+	return artists, err
 }
 
 func (r *sqlRepository) GetTopSongsByArtist(ctx context.Context, artistID string, userID *string) ([]*dto.TrackWithDetails, error) {

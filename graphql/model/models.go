@@ -56,6 +56,7 @@ type ArtistScreenData struct {
 	ArtistProfile *Artist            `json:"artistProfile,omitempty"`
 	TopSongs      *TopSongsResult    `json:"topSongs,omitempty"`
 	TopReleases   *TopReleasesResult `json:"topReleases,omitempty"`
+	IsFollowed    bool               `json:"isFollowed"`
 }
 
 type AuthSession struct {

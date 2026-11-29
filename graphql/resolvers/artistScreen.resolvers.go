@@ -8,7 +8,18 @@ import (
 	"context"
 	"fmt"
 	"vvinamp/graphql/model"
+	"vvinamp/internal/pkg/session"
 )
+
+// FollowArtist is the resolver for the followArtist field.
+func (r *mutationResolver) FollowArtist(ctx context.Context, artistID string) (bool, error) {
+	return r.setFollowing(ctx, artistID, true)
+}
+
+// UnfollowArtist is the resolver for the unfollowArtist field.
+func (r *mutationResolver) UnfollowArtist(ctx context.Context, artistID string) (bool, error) {
+	return r.setFollowing(ctx, artistID, false)
+}
 
 // GetArtistScreenData is the resolver for the getArtistScreenData field.
 func (r *queryResolver) GetArtistScreenData(ctx context.Context, artistID string) (*model.ArtistScreenData, error) {
@@ -113,7 +124,32 @@ func (r *queryResolver) GetArtistScreenData(ctx context.Context, artistID string
 		ArtistProfile: artistModel,
 		TopSongs:      topSongsResult,
 		TopReleases:   topReleasesResult,
+		IsFollowed:    r.Resolver.ArtistService.IsFollowing(ctx, userID, artistID),
 	}
 
+	return result, nil
+}
+
+// GetFollowedArtists is the resolver for the getFollowedArtists field.
+func (r *queryResolver) GetFollowedArtists(ctx context.Context) ([]*model.Artist, error) {
+	userID, err := session.NewGraphQLSessionHelper().RequireSessionForResolver(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("unauthorized: %v", err)
+	}
+	artists, err := r.Resolver.ArtistService.GetFollowedArtists(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*model.Artist, 0, len(artists))
+	for _, a := range artists {
+		result = append(result, &model.Artist{
+			ID:               a.ID,
+			Name:             a.Name,
+			Bio:              a.Bio,
+			ProfileImage:     a.ProfileImage,
+			Verified:         a.Verified,
+			MonthlyListeners: int(a.MonthlyListeners),
+		})
+	}
 	return result, nil
 }

@@ -2,6 +2,8 @@ type ArtistScreenData {
   artistProfile: Artist
   topSongs: TopSongsResult
   topReleases: TopReleasesResult
+  # Whether the signed-in user follows this artist.
+  isFollowed: Boolean!
 }
 
 type TopSongsResult {
@@ -18,4 +20,12 @@ type TopReleasesResult {
 
 extend type Query {
   getArtistScreenData(artistId: ID!): ArtistScreenData!
+  # The artists the signed-in user follows, most recently followed first.
+  getFollowedArtists: [Artist!]!
+}
+
+extend type Mutation {
+  # Both return true once the user follows (or no longer follows) the artist; doing either twice is fine.
+  followArtist(artistId: ID!): Boolean!
+  unfollowArtist(artistId: ID!): Boolean!
 }
