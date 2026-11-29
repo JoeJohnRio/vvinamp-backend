@@ -68,19 +68,16 @@ func (m *sqlRepository) GetTracksByAlbumIDWithDetails(ctx context.Context, album
 	return tracks, err
 }
 
-// GetTracksByGenres implements song.Repository.
-func (m *sqlRepository) GetTracksByGenres(ctx context.Context, genreIds []string, limit int, excludeIds []string) ([]*dto.TrackWithDetails, error) {
+// GetTracksByArtists implements song.Repository: random songs by these artists.
+func (m *sqlRepository) GetTracksByArtists(ctx context.Context, artistIds []string, limit int, excludeIds []string) ([]*dto.TrackWithDetails, error) {
 	var tracks []*dto.TrackWithDetails
 
 	query := m.DB(ctx).
 		Table("tracks").
-		Select("tracks.*, albums.cover_art as album_cover_url, artists.name as artist_name, artists.bio as artist_bio, artists.profile_image as artist_profile_image_url, artists.monthly_listeners as artist_monthly_listeners").
+		Select("tracks.*, albums.cover_art as album_cover_url, artists.id as artist_id, artists.name as artist_name, artists.bio as artist_bio, artists.profile_image as artist_profile_image_url, artists.monthly_listeners as artist_monthly_listeners").
 		Joins("JOIN albums ON tracks.album_id = albums.id").
-		Joins("JOIN artists ON albums.artist_id = artists.id")
-
-	if len(genreIds) > 0 {
-		query = query.Where("albums.genre_id IN ?", genreIds)
-	}
+		Joins("JOIN artists ON albums.artist_id = artists.id").
+		Where("albums.artist_id IN ?", artistIds)
 
 	if len(excludeIds) > 0 {
 		query = query.Where("tracks.id NOT IN ?", excludeIds)

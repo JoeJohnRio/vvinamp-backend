@@ -43,23 +43,23 @@ func (s *songService) GetTracksByAlbumIDWithDetails(ctx context.Context, albumId
 }
 
 // GetRecommendedTracks implements song.Service.
-// It picks random songs from the listener's three most-played genres, leaves out songs they played recently,
-// and tops the list up from the whole catalogue when those genres run short.
+// It picks random songs by the five artists the listener plays most, leaves out songs they played recently,
+// and tops the list up from the whole catalogue when those artists run short.
 func (s *songService) GetRecommendedTracks(ctx context.Context, limit int) ([]*dto.TrackWithDetails, error) {
 	db := postgre.ForContext(ctx)
 	userId, _ := ctx.Value(constant.Session).(string)
 
-	var topGenres, played []string
+	var topArtists, played []string
 	if userId != "" {
 		db.Table("listening_history").
-			Select("albums.genre_id").
+			Select("albums.artist_id").
 			Joins("JOIN tracks ON listening_history.content_id = tracks.id::text").
 			Joins("JOIN albums ON tracks.album_id = albums.id").
-			Where("listening_history.user_id = ? AND listening_history.content_type = ? AND albums.genre_id IS NOT NULL", userId, "TRACK").
-			Group("albums.genre_id").
+			Where("listening_history.user_id = ? AND listening_history.content_type = ?", userId, "TRACK").
+			Group("albums.artist_id").
 			Order("count(*) DESC").
-			Limit(3).
-			Pluck("genre_id", &topGenres)
+			Limit(5).
+			Pluck("artist_id", &topArtists)
 
 		var recent []string
 		db.Table("listening_history").
@@ -70,9 +70,9 @@ func (s *songService) GetRecommendedTracks(ctx context.Context, limit int) ([]*d
 		played = trackIDsOnly(recent)
 	}
 
-	tracks, err := s.Repository.GetTracksByGenres(ctx, topGenres, limit, played)
-	if err != nil {
-		tracks = nil
+	var tracks []*dto.TrackWithDetails
+	if len(topArtists) > 0 {
+		tracks, _ = s.Repository.GetTracksByArtists(ctx, topArtists, limit, played)
 	}
 	if len(tracks) < limit {
 		exclude := played

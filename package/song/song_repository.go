@@ -13,6 +13,6 @@ type Repository interface {
 	GetAlbumByID(ctx context.Context, albumId string) (*dbModel.Album, error)
 	GetTracksByAlbumID(ctx context.Context, albumId string) ([]*dbModel.Track, error)
 	GetTracksByAlbumIDWithDetails(ctx context.Context, albumId string) ([]*dto.TrackWithDetails, error)
-	GetTracksByGenres(ctx context.Context, genreIds []string, limit int, excludeIds []string) ([]*dto.TrackWithDetails, error)
+	GetTracksByArtists(ctx context.Context, artistIds []string, limit int, excludeIds []string) ([]*dto.TrackWithDetails, error)
 	GetRandomTracks(ctx context.Context, limit int, excludeIds []string) ([]*dto.TrackWithDetails, error)
 }
