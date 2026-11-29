@@ -13,6 +13,7 @@ import (
 	youtubeService "vvinamp/internal/services/youtube"
 	dbModel "vvinamp/model"
 	"vvinamp/package/search"
+	"vvinamp/package/streaming"
 )
 
 // convertToSearchItems converts search results to GraphQL models
@@ -222,4 +223,15 @@ func withOffsetTrack(trackIDs []string, offsetTrackID string) []string {
 		}
 	}
 	return append([]string{offsetTrackID}, trackIDs...)
+}
+
+func toGraphQLPlaybackInfo(r *streaming.PlaybackInfoResult) *model.PlaybackInfo {
+	info := &model.PlaybackInfo{HlsURL: r.HlsURL, DurationMs: r.DurationMs, AlbumID: r.AlbumID}
+	if r.YoutubeID != "" {
+		info.YoutubeID = &r.YoutubeID
+	}
+	if r.Mp3Fallback != "" {
+		info.Mp3Fallback = &r.Mp3Fallback
+	}
+	return info
 }

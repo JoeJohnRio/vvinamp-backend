@@ -154,18 +154,7 @@ func (r *mutationResolver) PlayContext(ctx context.Context, context model.Playba
 		return nil, fmt.Errorf("failed to get playback info: %w", err)
 	}
 
-	playbackInfo := &model.PlaybackInfo{
-		HlsURL: playbackInfoResult.HlsURL,
-	}
-	if playbackInfoResult.YoutubeID != "" {
-		playbackInfo.YoutubeID = &playbackInfoResult.YoutubeID
-	}
-	if playbackInfoResult.Mp3Fallback != "" {
-		playbackInfo.Mp3Fallback = &playbackInfoResult.Mp3Fallback
-	}
-	if playbackInfoResult.DurationMs != nil {
-		playbackInfo.DurationMs = playbackInfoResult.DurationMs
-	}
+	playbackInfo := toGraphQLPlaybackInfo(playbackInfoResult)
 
 	return &model.PlaybackState{
 		Queue:        queue,
@@ -218,16 +207,7 @@ func (r *mutationResolver) SkipToNext(ctx context.Context) (*model.PlaybackState
 		return nil, fmt.Errorf("failed to get playback info: %w", err)
 	}
 
-	playbackInfo := &model.PlaybackInfo{HlsURL: pInfoResult.HlsURL}
-	if pInfoResult.YoutubeID != "" {
-		playbackInfo.YoutubeID = &pInfoResult.YoutubeID
-	}
-	if pInfoResult.Mp3Fallback != "" {
-		playbackInfo.Mp3Fallback = &pInfoResult.Mp3Fallback
-	}
-	if pInfoResult.DurationMs != nil {
-		playbackInfo.DurationMs = pInfoResult.DurationMs
-	}
+	playbackInfo := toGraphQLPlaybackInfo(pInfoResult)
 
 	return &model.PlaybackState{
 		Queue:        queue,
@@ -256,16 +236,7 @@ func (r *mutationResolver) SkipToPrevious(ctx context.Context) (*model.PlaybackS
 		return nil, fmt.Errorf("failed to get playback info: %w", err)
 	}
 
-	playbackInfo := &model.PlaybackInfo{HlsURL: pInfoResult.HlsURL}
-	if pInfoResult.YoutubeID != "" {
-		playbackInfo.YoutubeID = &pInfoResult.YoutubeID
-	}
-	if pInfoResult.Mp3Fallback != "" {
-		playbackInfo.Mp3Fallback = &pInfoResult.Mp3Fallback
-	}
-	if pInfoResult.DurationMs != nil {
-		playbackInfo.DurationMs = pInfoResult.DurationMs
-	}
+	playbackInfo := toGraphQLPlaybackInfo(pInfoResult)
 
 	return &model.PlaybackState{
 		Queue:        queue,
@@ -292,25 +263,7 @@ func (r *queryResolver) PlaybackInfo(ctx context.Context, input model.PlaybackIn
 		return nil, fmt.Errorf("failed to get playback info: %w", err)
 	}
 
-	// Construct the response model
-	playbackInfo := &model.PlaybackInfo{
-		HlsURL: result.HlsURL,
-	}
-	if result.YoutubeID != "" {
-		playbackInfo.YoutubeID = &result.YoutubeID
-	}
-
-	// Set Mp3Fallback if available
-	if result.Mp3Fallback != "" {
-		playbackInfo.Mp3Fallback = &result.Mp3Fallback
-	}
-
-	// Set DurationMs if available
-	if result.DurationMs != nil {
-		playbackInfo.DurationMs = result.DurationMs
-	}
-
-	return playbackInfo, nil
+	return toGraphQLPlaybackInfo(result), nil
 }
 
 // PlayerQueue is the resolver for the playerQueue field.

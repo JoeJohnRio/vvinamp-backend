@@ -72,6 +72,7 @@ func (s *Service) GetPlaybackInfo(ctx context.Context, sourcePath string, conten
 			HlsURL:      track.AudioFileURL,
 			Mp3Fallback: track.AudioFileURL,
 			DurationMs:  &durationMs,
+			AlbumID:     IDOrNil(track.AlbumID),
 		}, nil
 	}
 
@@ -94,10 +95,11 @@ func (s *Service) GetPlaybackInfo(ctx context.Context, sourcePath string, conten
 			durationMs = &d
 		}
 
-		return &PlaybackInfoResult{
-			YoutubeID:  youtubeID,
-			DurationMs: durationMs,
-		}, nil
+		result := &PlaybackInfoResult{YoutubeID: youtubeID, DurationMs: durationMs}
+		if track != nil {
+			result.AlbumID = IDOrNil(track.AlbumID)
+		}
+		return result, nil
 	}
 
 	// 4. Fall back to local HLS conversion if running locally with disk files
@@ -195,4 +197,5 @@ type PlaybackInfoResult struct {
 	Mp3Fallback string
 	DurationMs  *int
 	YoutubeID   string
+	AlbumID     *string
 }

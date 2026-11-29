@@ -3,6 +3,8 @@ type PlaybackInfo {
   mp3Fallback: String
   durationMs: Int  
   youtubeId: String
+  # The song's album, so the player can share it however the song was started.
+  albumId: ID
 }
 
 enum ContextType {

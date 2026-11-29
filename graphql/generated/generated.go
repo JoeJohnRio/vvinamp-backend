@@ -177,6 +177,7 @@ type ComplexityRoot struct {
 	}
 
 	PlaybackInfo struct {
+		AlbumID     func(childComplexity int) int
 		DurationMs  func(childComplexity int) int
 		HlsURL      func(childComplexity int) int
 		Mp3Fallback func(childComplexity int) int
@@ -1217,6 +1218,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.PageInfo.StartCursor(childComplexity), true
+
+	case "PlaybackInfo.albumId":
+		if e.complexity.PlaybackInfo.AlbumID == nil {
+			break
+		}
+
+		return e.complexity.PlaybackInfo.AlbumID(childComplexity), true
 
 	case "PlaybackInfo.durationMs":
 		if e.complexity.PlaybackInfo.DurationMs == nil {
@@ -2754,6 +2762,8 @@ type StringEdge {
   mp3Fallback: String
   durationMs: Int  
   youtubeId: String
+  # The song's album, so the player can share it however the song was started.
+  albumId: ID
 }
 
 enum ContextType {
@@ -9584,6 +9594,47 @@ func (ec *executionContext) fieldContext_PlaybackInfo_youtubeId(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _PlaybackInfo_albumId(ctx context.Context, field graphql.CollectedField, obj *model.PlaybackInfo) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_PlaybackInfo_albumId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.AlbumID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOID2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_PlaybackInfo_albumId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PlaybackInfo",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _PlaybackState_queue(ctx context.Context, field graphql.CollectedField, obj *model.PlaybackState) (ret graphql.Marshaler) {
 	fc, err := ec.fieldContext_PlaybackState_queue(ctx, field)
 	if err != nil {
@@ -9683,6 +9734,8 @@ func (ec *executionContext) fieldContext_PlaybackState_playbackInfo(_ context.Co
 				return ec.fieldContext_PlaybackInfo_durationMs(ctx, field)
 			case "youtubeId":
 				return ec.fieldContext_PlaybackInfo_youtubeId(ctx, field)
+			case "albumId":
+				return ec.fieldContext_PlaybackInfo_albumId(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlaybackInfo", field.Name)
 		},
@@ -12331,6 +12384,8 @@ func (ec *executionContext) fieldContext_Query_playbackInfo(ctx context.Context,
 				return ec.fieldContext_PlaybackInfo_durationMs(ctx, field)
 			case "youtubeId":
 				return ec.fieldContext_PlaybackInfo_youtubeId(ctx, field)
+			case "albumId":
+				return ec.fieldContext_PlaybackInfo_albumId(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlaybackInfo", field.Name)
 		},
@@ -21647,6 +21702,8 @@ func (ec *executionContext) _PlaybackInfo(ctx context.Context, sel ast.Selection
 			out.Values[i] = ec._PlaybackInfo_durationMs(ctx, field, obj)
 		case "youtubeId":
 			out.Values[i] = ec._PlaybackInfo_youtubeId(ctx, field, obj)
+		case "albumId":
+			out.Values[i] = ec._PlaybackInfo_albumId(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

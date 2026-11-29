@@ -140,6 +140,7 @@ type PlaybackInfo struct {
 	Mp3Fallback *string `json:"mp3Fallback,omitempty"`
 	DurationMs  *int    `json:"durationMs,omitempty"`
 	YoutubeID   *string `json:"youtubeId,omitempty"`
+	AlbumID     *string `json:"albumId,omitempty"`
 }
 
 type PlaybackInput struct {
