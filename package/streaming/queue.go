@@ -233,12 +233,21 @@ func getOrderKey(userId string) string {
 	return fmt.Sprintf("player_queue_order:%s", userId)
 }
 
+// StartAnywhere as StartQueue's offset starts at the first track, or a random one with shuffle on.
+const StartAnywhere = -1
+
 // StartQueue plays tracks starting at tracks[offset]. With shuffle on, every other track of the
 // context comes after it in a random order; otherwise the ones before it are history.
 func (s *Service) StartQueue(ctx context.Context, userId string, tracks []*model.TrackMinimal, offset int) (*model.PlayerQueue, error) {
 	old, err := s.GetPlayerQueue(ctx, userId)
 	if err != nil {
 		return nil, err
+	}
+	if offset == StartAnywhere {
+		offset = 0
+		if old.IsShuffle {
+			offset = rand.Intn(len(tracks))
+		}
 	}
 	queue := &model.PlayerQueue{
 		CurrentTrack:  tracks[offset],

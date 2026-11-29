@@ -7,6 +7,7 @@ package resolvers
 import (
 	"context"
 	"fmt"
+	"slices"
 	"vvinamp/constant"
 	"vvinamp/graphql/model"
 	searchpkg "vvinamp/package/search"
@@ -114,26 +115,20 @@ func (r *mutationResolver) PlayContext(ctx context.Context, context model.Playba
 		return nil, fmt.Errorf("no playable tracks found")
 	}
 
-	offsetIndex := -1
-	if offsetTrackID == "" && context.Type == model.ContextTypePlaylist {
-		offsetIndex = 0
-		offsetTrackID = orderedTracks[0].TrackID
-	} else {
-		for i, track := range orderedTracks {
-			if track.TrackID == offsetTrackID {
-				offsetIndex = i
-				break
-			}
+	// No offset means a Play button: start anywhere (the first song, or a random one with shuffle on).
+	offsetIndex := streaming.StartAnywhere
+	if offsetTrackID != "" {
+		offsetIndex = slices.IndexFunc(orderedTracks, func(t *model.TrackMinimal) bool { return t.TrackID == offsetTrackID })
+		if offsetIndex < 0 {
+			return nil, fmt.Errorf("offset track %s not found in the playback context", offsetTrackID)
 		}
-	}
-	if offsetIndex < 0 {
-		return nil, fmt.Errorf("offset track %s not found in the playback context", offsetTrackID)
 	}
 
 	queue, err := r.StreamingService.StartQueue(ctx, userId, orderedTracks, offsetIndex)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save playback queue: %w", err)
 	}
+	offsetTrackID = queue.CurrentTrack.TrackID
 
 	// History shows what was played. A playlist or an artist is worth listing, but a song list from an
 	// album, a search or Home has no ID of its own, so the song itself goes in history.

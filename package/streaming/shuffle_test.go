@@ -122,3 +122,32 @@ func TestShuffleStaysOnWhenTheQueueIsCleared(t *testing.T) {
 		t.Fatal("clearing the songs must keep the shuffle mode")
 	}
 }
+
+func TestStartAnywhereIsTheFirstSongUnlessShuffleIsOn(t *testing.T) {
+	svc, ctx := &Service{}, context.Background()
+	q, err := svc.StartQueue(ctx, "u", tracks(context10...), StartAnywhere)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.CurrentTrack.TrackID != "1" {
+		t.Fatalf("without shuffle, Play starts at the first song; got %s", q.CurrentTrack.TrackID)
+	}
+
+	if _, err := svc.SetShuffle(ctx, "u", true); err != nil {
+		t.Fatal(err)
+	}
+	starts := map[string]bool{}
+	for i := 0; i < 50; i++ {
+		q, err := svc.StartQueue(ctx, "u", tracks(context10...), StartAnywhere)
+		if err != nil {
+			t.Fatal(err)
+		}
+		starts[q.CurrentTrack.TrackID] = true
+		if len(q.UpcomingTrack) != 9 {
+			t.Fatalf("every other song should come after the first, got %d", len(q.UpcomingTrack))
+		}
+	}
+	if len(starts) < 2 {
+		t.Fatalf("with shuffle on, Play should start at different songs; always got %v", starts)
+	}
+}
