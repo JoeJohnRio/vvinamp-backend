@@ -159,6 +159,7 @@ type PlayerQueue struct {
 	CurrentTrack  *TrackMinimal   `json:"currentTrack,omitempty"`
 	PreviousTrack []*TrackMinimal `json:"previousTrack"`
 	UpcomingTrack []*TrackMinimal `json:"upcomingTrack"`
+	IsShuffle     bool            `json:"isShuffle"`
 }
 
 type Playlist struct {

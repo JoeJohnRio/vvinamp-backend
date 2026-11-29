@@ -130,13 +130,8 @@ func (r *mutationResolver) PlayContext(ctx context.Context, context model.Playba
 		return nil, fmt.Errorf("offset track %s not found in the playback context", offsetTrackID)
 	}
 
-	queue := &model.PlayerQueue{
-		CurrentTrack:  orderedTracks[offsetIndex],
-		PreviousTrack: orderedTracks[:offsetIndex],
-		UpcomingTrack: orderedTracks[offsetIndex+1:],
-	}
-
-	if err := r.StreamingService.SetPlayerQueue(ctx, userId, queue); err != nil {
+	queue, err := r.StreamingService.StartQueue(ctx, userId, orderedTracks, offsetIndex)
+	if err != nil {
 		return nil, fmt.Errorf("failed to save playback queue: %w", err)
 	}
 
@@ -242,6 +237,15 @@ func (r *mutationResolver) SkipToPrevious(ctx context.Context) (*model.PlaybackS
 		Queue:        queue,
 		PlaybackInfo: playbackInfo,
 	}, nil
+}
+
+// SetShuffle is the resolver for the setShuffle field.
+func (r *mutationResolver) SetShuffle(ctx context.Context, on bool) (*model.PlayerQueue, error) {
+	userId, _ := ctx.Value(constant.Session).(string)
+	if userId == "" {
+		return nil, fmt.Errorf("unauthorized")
+	}
+	return r.StreamingService.SetShuffle(ctx, userId, on)
 }
 
 // PlaybackInfo is the resolver for the playbackInfo field.

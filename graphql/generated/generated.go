@@ -162,6 +162,7 @@ type ComplexityRoot struct {
 		Register                  func(childComplexity int, input model.RegisterInput) int
 		RemoveSongFromPlaylist    func(childComplexity int, input model.RemoveSongFromPlaylistInput) int
 		SavePlaylist              func(childComplexity int, input model.SavePlaylistInput) int
+		SetShuffle                func(childComplexity int, on bool) int
 		SkipToNext                func(childComplexity int) int
 		SkipToPrevious            func(childComplexity int) int
 		StartDownload             func(childComplexity int, input model.DownloadInput) int
@@ -194,6 +195,7 @@ type ComplexityRoot struct {
 
 	PlayerQueue struct {
 		CurrentTrack  func(childComplexity int) int
+		IsShuffle     func(childComplexity int) int
 		PreviousTrack func(childComplexity int) int
 		UpcomingTrack func(childComplexity int) int
 	}
@@ -467,6 +469,7 @@ type MutationResolver interface {
 	ClearQueue(ctx context.Context) (*model.PlayerQueue, error)
 	SkipToNext(ctx context.Context) (*model.PlaybackState, error)
 	SkipToPrevious(ctx context.Context) (*model.PlaybackState, error)
+	SetShuffle(ctx context.Context, on bool) (*model.PlayerQueue, error)
 	CreatePlaylist(ctx context.Context, input model.CreatePlaylistInput) (*model.Playlist, error)
 	UpdatePlaylist(ctx context.Context, id string, input model.UpdatePlaylistInput) (*model.Playlist, error)
 	DeletePlaylist(ctx context.Context, id string) (bool, error)
@@ -1148,6 +1151,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.complexity.Mutation.SavePlaylist(childComplexity, args["input"].(model.SavePlaylistInput)), true
 
+	case "Mutation.setShuffle":
+		if e.complexity.Mutation.SetShuffle == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setShuffle_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.SetShuffle(childComplexity, args["on"].(bool)), true
+
 	case "Mutation.skipToNext":
 		if e.complexity.Mutation.SkipToNext == nil {
 			break
@@ -1312,6 +1327,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.PlayerQueue.CurrentTrack(childComplexity), true
+
+	case "PlayerQueue.isShuffle":
+		if e.complexity.PlayerQueue.IsShuffle == nil {
+			break
+		}
+
+		return e.complexity.PlayerQueue.IsShuffle(childComplexity), true
 
 	case "PlayerQueue.previousTrack":
 		if e.complexity.PlayerQueue.PreviousTrack == nil {
@@ -2857,6 +2879,8 @@ type PlayerQueue {
   currentTrack: TrackMinimal
   previousTrack: [TrackMinimal]!
   upcomingTrack: [TrackMinimal]!
+  # Shuffle is a mode of the user's queue: songs started while it's on play in a random order.
+  isShuffle: Boolean!
 }
 
 type PlaybackState {
@@ -2875,6 +2899,7 @@ extend type Mutation {
   clearQueue: PlayerQueue!
   skipToNext: PlaybackState!
   skipToPrevious: PlaybackState!
+  setShuffle(on: Boolean!): PlayerQueue!
 }`, BuiltIn: false},
 	{Name: "../schema/playlist.graphqls", Input: `type Playlist {
   id: ID!
@@ -3696,6 +3721,34 @@ func (ec *executionContext) field_Mutation_savePlaylist_argsInput(
 	}
 
 	var zeroVal model.SavePlaylistInput
+	return zeroVal, nil
+}
+
+func (ec *executionContext) field_Mutation_setShuffle_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := ec.field_Mutation_setShuffle_argsOn(ctx, rawArgs)
+	if err != nil {
+		return nil, err
+	}
+	args["on"] = arg0
+	return args, nil
+}
+func (ec *executionContext) field_Mutation_setShuffle_argsOn(
+	ctx context.Context,
+	rawArgs map[string]any,
+) (bool, error) {
+	if _, ok := rawArgs["on"]; !ok {
+		var zeroVal bool
+		return zeroVal, nil
+	}
+
+	ctx = graphql.WithPathContext(ctx, graphql.NewPathWithField("on"))
+	if tmp, ok := rawArgs["on"]; ok {
+		return ec.unmarshalNBoolean2bool(ctx, tmp)
+	}
+
+	var zeroVal bool
 	return zeroVal, nil
 }
 
@@ -8473,6 +8526,8 @@ func (ec *executionContext) fieldContext_Mutation_addToQueue(ctx context.Context
 				return ec.fieldContext_PlayerQueue_previousTrack(ctx, field)
 			case "upcomingTrack":
 				return ec.fieldContext_PlayerQueue_upcomingTrack(ctx, field)
+			case "isShuffle":
+				return ec.fieldContext_PlayerQueue_isShuffle(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlayerQueue", field.Name)
 		},
@@ -8536,6 +8591,8 @@ func (ec *executionContext) fieldContext_Mutation_clearQueue(_ context.Context, 
 				return ec.fieldContext_PlayerQueue_previousTrack(ctx, field)
 			case "upcomingTrack":
 				return ec.fieldContext_PlayerQueue_upcomingTrack(ctx, field)
+			case "isShuffle":
+				return ec.fieldContext_PlayerQueue_isShuffle(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlayerQueue", field.Name)
 		},
@@ -8639,6 +8696,71 @@ func (ec *executionContext) fieldContext_Mutation_skipToPrevious(_ context.Conte
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlaybackState", field.Name)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setShuffle(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_Mutation_setShuffle(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return ec.resolvers.Mutation().SetShuffle(rctx, fc.Args["on"].(bool))
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(*model.PlayerQueue)
+	fc.Result = res
+	return ec.marshalNPlayerQueue2ᚖvvinampᚋgraphqlᚋmodelᚐPlayerQueue(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_Mutation_setShuffle(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "currentTrack":
+				return ec.fieldContext_PlayerQueue_currentTrack(ctx, field)
+			case "previousTrack":
+				return ec.fieldContext_PlayerQueue_previousTrack(ctx, field)
+			case "upcomingTrack":
+				return ec.fieldContext_PlayerQueue_upcomingTrack(ctx, field)
+			case "isShuffle":
+				return ec.fieldContext_PlayerQueue_isShuffle(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PlayerQueue", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setShuffle_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -9945,6 +10067,8 @@ func (ec *executionContext) fieldContext_PlaybackState_queue(_ context.Context, 
 				return ec.fieldContext_PlayerQueue_previousTrack(ctx, field)
 			case "upcomingTrack":
 				return ec.fieldContext_PlayerQueue_upcomingTrack(ctx, field)
+			case "isShuffle":
+				return ec.fieldContext_PlayerQueue_isShuffle(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlayerQueue", field.Name)
 		},
@@ -10198,6 +10322,50 @@ func (ec *executionContext) fieldContext_PlayerQueue_upcomingTrack(_ context.Con
 				return ec.fieldContext_TrackMinimal_youtubeId(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type TrackMinimal", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PlayerQueue_isShuffle(ctx context.Context, field graphql.CollectedField, obj *model.PlayerQueue) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_PlayerQueue_isShuffle(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.IsShuffle, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		if !graphql.HasFieldError(ctx, fc) {
+			ec.Errorf(ctx, "must not be null")
+		}
+		return graphql.Null
+	}
+	res := resTmp.(bool)
+	fc.Result = res
+	return ec.marshalNBoolean2bool(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_PlayerQueue_isShuffle(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PlayerQueue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
 		},
 	}
 	return fc, nil
@@ -12778,6 +12946,8 @@ func (ec *executionContext) fieldContext_Query_playerQueue(_ context.Context, fi
 				return ec.fieldContext_PlayerQueue_previousTrack(ctx, field)
 			case "upcomingTrack":
 				return ec.fieldContext_PlayerQueue_upcomingTrack(ctx, field)
+			case "isShuffle":
+				return ec.fieldContext_PlayerQueue_isShuffle(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type PlayerQueue", field.Name)
 		},
@@ -21866,6 +22036,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setShuffle":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setShuffle(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createPlaylist":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createPlaylist(ctx, field)
@@ -22139,6 +22316,11 @@ func (ec *executionContext) _PlayerQueue(ctx context.Context, sel ast.SelectionS
 			}
 		case "upcomingTrack":
 			out.Values[i] = ec._PlayerQueue_upcomingTrack(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isShuffle":
+			out.Values[i] = ec._PlayerQueue_isShuffle(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

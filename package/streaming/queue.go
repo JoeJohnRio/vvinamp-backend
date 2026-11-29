@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
+	"sort"
 	"vvinamp/graphql/model"
 	"vvinamp/model/dto"
 
@@ -104,8 +106,14 @@ func (s *Service) AddToQueue(ctx context.Context, userId string, trackIds []stri
 }
 
 func (s *Service) ClearQueue(ctx context.Context, userId string) (*model.PlayerQueue, error) {
+	old, err := s.GetPlayerQueue(ctx, userId)
+	if err != nil {
+		return nil, err
+	}
+	// Shuffle is the user's mode, so it outlives the songs.
 	queue := &model.PlayerQueue{
 		UpcomingTrack: []*model.TrackMinimal{},
+		IsShuffle:     old.IsShuffle,
 	}
 
 	if err := s.savePlayerQueue(ctx, userId, queue); err != nil {
@@ -218,4 +226,116 @@ func toTrackMinimal(t *dto.TrackWithDetails) *model.TrackMinimal {
 		ArtistMonthlyListeners: t.ArtistMonthlyListeners,
 		YoutubeID:              t.YoutubeID,
 	}
+}
+
+// The order a context was started in, kept apart from the queue so turning shuffle off can restore it.
+func getOrderKey(userId string) string {
+	return fmt.Sprintf("player_queue_order:%s", userId)
+}
+
+// StartQueue plays tracks starting at tracks[offset]. With shuffle on, every other track of the
+// context comes after it in a random order; otherwise the ones before it are history.
+func (s *Service) StartQueue(ctx context.Context, userId string, tracks []*model.TrackMinimal, offset int) (*model.PlayerQueue, error) {
+	old, err := s.GetPlayerQueue(ctx, userId)
+	if err != nil {
+		return nil, err
+	}
+	queue := &model.PlayerQueue{
+		CurrentTrack:  tracks[offset],
+		PreviousTrack: append([]*model.TrackMinimal{}, tracks[:offset]...),
+		UpcomingTrack: append([]*model.TrackMinimal{}, tracks[offset+1:]...),
+		IsShuffle:     old.IsShuffle,
+	}
+	if queue.IsShuffle {
+		queue.UpcomingTrack = append(queue.PreviousTrack, queue.UpcomingTrack...)
+		queue.PreviousTrack = []*model.TrackMinimal{}
+		shuffleTracks(queue.UpcomingTrack)
+	}
+
+	order := make([]string, len(tracks))
+	for i, t := range tracks {
+		order[i] = t.TrackID
+	}
+	if err := s.saveOrder(ctx, userId, order); err != nil {
+		return nil, err
+	}
+	if err := s.savePlayerQueue(ctx, userId, queue); err != nil {
+		return nil, err
+	}
+	return queue, nil
+}
+
+// SetShuffle turns shuffle on or off for the songs still to come. The current song and the history
+// stay as they are. Off puts the songs back in the context's order, carrying on after the current song.
+func (s *Service) SetShuffle(ctx context.Context, userId string, on bool) (*model.PlayerQueue, error) {
+	queue, err := s.GetPlayerQueue(ctx, userId)
+	if err != nil {
+		return nil, err
+	}
+	if queue.IsShuffle != on {
+		queue.IsShuffle = on
+		if on {
+			shuffleTracks(queue.UpcomingTrack)
+		} else {
+			order, err := s.loadOrder(ctx, userId)
+			if err != nil {
+				return nil, err
+			}
+			unshuffle(queue, order)
+		}
+		if err := s.savePlayerQueue(ctx, userId, queue); err != nil {
+			return nil, err
+		}
+	}
+	return queue, nil
+}
+
+func shuffleTracks(tracks []*model.TrackMinimal) {
+	rand.Shuffle(len(tracks), func(i, j int) { tracks[i], tracks[j] = tracks[j], tracks[i] })
+}
+
+// unshuffle sorts the songs still to come by their place in the context, counting from the current
+// song so playback carries on after it and wraps around. Songs added with Add to Queue aren't in the
+// context, so they stay first.
+func unshuffle(queue *model.PlayerQueue, order []string) {
+	n := len(order)
+	position := make(map[string]int, n)
+	for i, id := range order {
+		position[id] = i
+	}
+	start := 0
+	if queue.CurrentTrack != nil {
+		if p, ok := position[queue.CurrentTrack.TrackID]; ok {
+			start = p
+		}
+	}
+	rank := func(t *model.TrackMinimal) int {
+		p, ok := position[t.TrackID]
+		if !ok {
+			return -1
+		}
+		return (p - start + n) % n
+	}
+	sort.SliceStable(queue.UpcomingTrack, func(i, j int) bool {
+		return rank(queue.UpcomingTrack[i]) < rank(queue.UpcomingTrack[j])
+	})
+}
+
+func (s *Service) saveOrder(ctx context.Context, userId string, order []string) error {
+	data, err := json.Marshal(order)
+	if err != nil {
+		return err
+	}
+	return s.storeQueue(ctx, getOrderKey(userId), string(data))
+}
+
+func (s *Service) loadOrder(ctx context.Context, userId string) ([]string, error) {
+	val, err := s.loadQueue(ctx, getOrderKey(userId))
+	if err == redis.Nil {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var order []string
+	return order, json.Unmarshal([]byte(val), &order)
 }

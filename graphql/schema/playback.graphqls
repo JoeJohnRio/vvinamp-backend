@@ -43,6 +43,8 @@ type PlayerQueue {
   currentTrack: TrackMinimal
   previousTrack: [TrackMinimal]!
   upcomingTrack: [TrackMinimal]!
+  # Shuffle is a mode of the user's queue: songs started while it's on play in a random order.
+  isShuffle: Boolean!
 }
 
 type PlaybackState {
@@ -61,4 +63,5 @@ extend type Mutation {
   clearQueue: PlayerQueue!
   skipToNext: PlaybackState!
   skipToPrevious: PlaybackState!
+  setShuffle(on: Boolean!): PlayerQueue!
 }
