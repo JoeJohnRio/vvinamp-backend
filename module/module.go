@@ -29,6 +29,7 @@ var Module = fx.Options(
 		controller.NewGraphQLController,
 		controller.NewHomeController,
 		controller.NewUploadController,
+		controller.NewVisitController,
 
 		// 2. Replace the simple constructor with this wrapper
 		func(target controller.FileServerControllerTarget) (controller.Result, HlsOut) {
