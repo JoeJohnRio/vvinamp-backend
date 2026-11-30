@@ -50,8 +50,8 @@ func (s *songService) GetRecommendedTracks(ctx context.Context, limit int) ([]*d
 	userId, _ := ctx.Value(constant.Session).(string)
 
 	var topArtists, played []string
-	if userId != "" {
-		db.Table("listening_history").
+	if userId != "" && db != nil {
+		if err := db.Table("listening_history").
 			Select("albums.artist_id").
 			Joins("JOIN tracks ON listening_history.content_id = tracks.id::text").
 			Joins("JOIN albums ON tracks.album_id = albums.id").
@@ -59,27 +59,43 @@ func (s *songService) GetRecommendedTracks(ctx context.Context, limit int) ([]*d
 			Group("albums.artist_id").
 			Order("count(*) DESC").
 			Limit(5).
-			Pluck("artist_id", &topArtists)
+			Pluck("artist_id", &topArtists).Error; err != nil && s.logger != nil {
+			s.logger.Warn("failed to load top artists for recommendations", zap.Error(err))
+		}
 
 		var recent []string
-		db.Table("listening_history").
+		if err := db.Table("listening_history").
 			Where("user_id = ? AND content_type = ?", userId, "TRACK").
 			Order("played_at DESC").
 			Limit(50).
-			Pluck("content_id", &recent)
+			Pluck("content_id", &recent).Error; err != nil && s.logger != nil {
+			s.logger.Warn("failed to load recent listening history for recommendations", zap.Error(err))
+		}
 		played = trackIDsOnly(recent)
 	}
 
 	var tracks []*dto.TrackWithDetails
 	if len(topArtists) > 0 {
-		tracks, _ = s.Repository.GetTracksByArtists(ctx, topArtists, limit, played)
+		var err error
+		tracks, err = s.Repository.GetTracksByArtists(ctx, topArtists, limit, played)
+		if err != nil && s.logger != nil {
+			s.logger.Warn("failed to load artist tracks for recommendations", zap.Error(err))
+		}
 	}
 	if len(tracks) < limit {
-		exclude := played
+		exclude := append([]string(nil), played...)
 		for _, t := range tracks {
 			exclude = append(exclude, t.ID.String())
 		}
-		if more, err := s.Repository.GetRandomTracks(ctx, limit-len(tracks), exclude); err == nil {
+		more, err := s.Repository.GetRandomTracks(ctx, limit-len(tracks), exclude)
+		if err != nil {
+			if s.logger != nil {
+				s.logger.Warn("failed to load random tracks for recommendations", zap.Error(err))
+			}
+			if len(tracks) == 0 && len(exclude) == 0 {
+				return nil, err
+			}
+		} else {
 			tracks = append(tracks, more...)
 		}
 	}
