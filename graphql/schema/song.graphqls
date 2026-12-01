@@ -35,6 +35,7 @@ type Album {
 type AlbumDetail {
   id: ID!
   title: String!
+  artistId: ID
   artistName: String!
   artistImage: String
   releaseDate: String!

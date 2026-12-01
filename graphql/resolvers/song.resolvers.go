@@ -101,8 +101,10 @@ func (r *queryResolver) Album(ctx context.Context, id string) (*model.AlbumDetai
 
 	// Get artist name and image from album
 	artistName := ""
-	var artistImage *string
+	var artistImage, artistID *string
 	if album.ArtistID != [16]byte{} {
+		aid := album.ArtistID.String()
+		artistID = &aid
 		artist, err := artistSvc.GetArtistByID(ctx, album.ArtistID.String())
 		if err == nil && artist != nil {
 			artistName = artist.Name
@@ -115,6 +117,7 @@ func (r *queryResolver) Album(ctx context.Context, id string) (*model.AlbumDetai
 	return &model.AlbumDetail{
 		ID:          album.ID.String(),
 		Title:       album.Title,
+		ArtistID:    artistID,
 		ArtistName:  artistName,
 		ArtistImage: artistImage,
 		ReleaseDate: album.ReleaseDate,

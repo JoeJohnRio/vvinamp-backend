@@ -33,6 +33,7 @@ type AddYoutubeTrackToPlaylistInput struct {
 type AlbumDetail struct {
 	ID            string   `json:"id"`
 	Title         string   `json:"title"`
+	ArtistID      *string  `json:"artistId,omitempty"`
 	ArtistName    string   `json:"artistName"`
 	ArtistImage   *string  `json:"artistImage,omitempty"`
 	ReleaseDate   string   `json:"releaseDate"`

@@ -66,6 +66,7 @@ type ComplexityRoot struct {
 	}
 
 	AlbumDetail struct {
+		ArtistID      func(childComplexity int) int
 		ArtistImage   func(childComplexity int) int
 		ArtistName    func(childComplexity int) int
 		CoverArt      func(childComplexity int) int
@@ -597,6 +598,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Album.Tracks(childComplexity), true
+
+	case "AlbumDetail.artistId":
+		if e.complexity.AlbumDetail.ArtistID == nil {
+			break
+		}
+
+		return e.complexity.AlbumDetail.ArtistID(childComplexity), true
 
 	case "AlbumDetail.artistImage":
 		if e.complexity.AlbumDetail.ArtistImage == nil {
@@ -3173,6 +3181,7 @@ type Album {
 type AlbumDetail {
   id: ID!
   title: String!
+  artistId: ID
   artistName: String!
   artistImage: String
   releaseDate: String!
@@ -5751,6 +5760,47 @@ func (ec *executionContext) fieldContext_AlbumDetail_title(_ context.Context, fi
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AlbumDetail_artistId(ctx context.Context, field graphql.CollectedField, obj *model.AlbumDetail) (ret graphql.Marshaler) {
+	fc, err := ec.fieldContext_AlbumDetail_artistId(ctx, field)
+	if err != nil {
+		return graphql.Null
+	}
+	ctx = graphql.WithFieldContext(ctx, fc)
+	defer func() {
+		if r := recover(); r != nil {
+			ec.Error(ctx, ec.Recover(ctx, r))
+			ret = graphql.Null
+		}
+	}()
+	resTmp, err := ec.ResolverMiddleware(ctx, func(rctx context.Context) (any, error) {
+		ctx = rctx // use context from middleware stack in children
+		return obj.ArtistID, nil
+	})
+	if err != nil {
+		ec.Error(ctx, err)
+		return graphql.Null
+	}
+	if resTmp == nil {
+		return graphql.Null
+	}
+	res := resTmp.(*string)
+	fc.Result = res
+	return ec.marshalOID2ᚖstring(ctx, field.Selections, res)
+}
+
+func (ec *executionContext) fieldContext_AlbumDetail_artistId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AlbumDetail",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
 		},
 	}
 	return fc, nil
@@ -13388,6 +13438,8 @@ func (ec *executionContext) fieldContext_Query_album(ctx context.Context, field 
 				return ec.fieldContext_AlbumDetail_id(ctx, field)
 			case "title":
 				return ec.fieldContext_AlbumDetail_title(ctx, field)
+			case "artistId":
+				return ec.fieldContext_AlbumDetail_artistId(ctx, field)
 			case "artistName":
 				return ec.fieldContext_AlbumDetail_artistName(ctx, field)
 			case "artistImage":
@@ -21291,6 +21343,8 @@ func (ec *executionContext) _AlbumDetail(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "artistId":
+			out.Values[i] = ec._AlbumDetail_artistId(ctx, field, obj)
 		case "artistName":
 			out.Values[i] = ec._AlbumDetail_artistName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
